@@ -27,7 +27,7 @@ import deliveryService from "../../services/deliveryService";
 import { getClaimReportPeople, getReportQuantities } from "../../utils/claimReport";
 import { useClaimRealtime, isStatusChangeEvent } from "../../hooks/useClaimRealtime";
 import { filterClaimsForUser } from "../../utils/claimAccess";
-import { enrichClaimsWithItems, matchesClaimSearch, getClaimGroup, isOverdueClaim } from "../../utils/claimDashboard";
+import { enrichClaimsWithItems, matchesClaimSearch, getClaimGroup, isOverdueClaim, sortClaimsByAttention } from "../../utils/claimDashboard";
 
 const POLL_INTERVAL_MS = 15000;
 
@@ -38,6 +38,7 @@ const CARD_FILTER_LABELS = {
 };
 const CARD_FILTER_TO_TAB = { new: "Pending", delivered: "Delivered" };
 import { parseExtraDataFromLogs } from "../../utils/logPaser";
+import { getAwaitingConfirm } from "../../utils/claimConfirm";
 
 const CustomerClaimList = () => {
   const navigate = useNavigate();
@@ -348,7 +349,8 @@ const CustomerClaimList = () => {
     return acc;
   }, {});
 
-  const filteredClaims = claims
+  // เรียงตามความสำคัญ (รอยืนยัน → Shipping → ... → Delivered) แล้วค่อยตามวันที่ (ตัวเลือก ใหม่/เก่าสุด)
+  const filteredClaims = sortClaimsByAttention(claims
   .filter((claim) => {
     const rawStatus = claim.current_status || claim.status;
     const nameStatus = getStatusName(rawStatus, "customer");
@@ -392,15 +394,7 @@ const CustomerClaimList = () => {
     }
 
     return matchesStatus && matchesSearch && matchesDate;
-  })
-    .sort((a, b) => {
-      const dateA = dayjs(a.claim_date || a.created_at);
-      const dateB = dayjs(b.claim_date || b.created_at);
-      const timeA = dateA.isValid() ? dateA.valueOf() : 0;
-      const timeB = dateB.isValid() ? dateB.valueOf() : 0;
-
-      return sortOrder === "oldest" ? timeA - timeB : timeB - timeA;
-    });
+  }), claimLogsMap, sortOrder);
 
   const activeAdvancedFilterCount = [
     startDate !== null,
@@ -551,18 +545,18 @@ const CustomerClaimList = () => {
           <div className="flex flex-wrap justify-between items-center gap-2 px-1 pt-1">
             <button
               onClick={() => setIsAdvancedOpen(!isAdvancedOpen)}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 hover:text-blue-600 transition-colors cursor-pointer border-none bg-transparent p-0 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 text-xs font-medium !text-emerald-600 hover:!text-emerald-700 transition-colors cursor-pointer border-none bg-transparent p-0 whitespace-nowrap shrink-0"
             >
               <span>ตัวกรองเพิ่มเติม</span>
               {activeAdvancedFilterCount > 0 && (
-                <span className="text-xs font-semibold text-blue-600">
+                <span className="text-xs font-semibold text-emerald-600">
                   ({activeAdvancedFilterCount})
                 </span>
               )}
               {isAdvancedOpen ? (
-                <UpOutlined className="text-[10px] text-slate-500 ml-0.5" />
+                <UpOutlined className="text-[10px] ml-0.5" />
               ) : (
-                <DownOutlined className="text-[10px] text-slate-500 ml-0.5" />
+                <DownOutlined className="text-[10px] ml-0.5" />
               )}
             </button>
 
@@ -655,6 +649,10 @@ const CustomerClaimList = () => {
                 hideDeleteWhenDisabled={true}
                 layout="horizontal"
                 itemsMap={itemsMap}
+                awaitingConfirm={getAwaitingConfirm(
+                  getStatusName(claim.current_status || claim.status),
+                  claimLogsMap[String(claim.claim_id)] || []
+                )}
               />
             ))}
           </div>

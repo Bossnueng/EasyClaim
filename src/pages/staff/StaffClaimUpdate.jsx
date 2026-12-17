@@ -58,6 +58,8 @@ import {
   getStepIndex,
   isRejectedFlow,
   getDriverAssignments,
+  getPickupRows,
+  DELIVERY_STATUS,
   getDeliveryDateByStatus,
   needsDriverAssignment,
   STATUS_DATE_COLUMN,
@@ -510,15 +512,25 @@ const StaffClaimUpdate = () => {
     try {
       const statusBefore = getStatusName(data?.current_status || "5");
 
-      const oldAssignments = getDriverAssignments(deliveryDataList, data.claim_id);
+      // อ่านรายการล่าสุดจาก server (ข้อมูลบนหน้าอาจเก่าได้ถึง 5 วินาที)
+      const latestDeliveries = (await deliveryService.getDelivery())?.data || [];
+      const oldAssignments = getDriverAssignments(latestDeliveries, data.claim_id);
+      const oldPickups = getPickupRows(latestDeliveries, data.claim_id);
+
+      // 1) ยกเลิกงานของ พขร. คนเดิม — ถ้าลบไม่สำเร็จให้หยุด (เดิมทำต่อ ทำให้ พขร. 2 คนเห็นงานเดียวกัน)
       for (const old of oldAssignments) {
-        if (old.delivery_id) {
-          try {
-            await deliveryService.delDelivery(old.delivery_id);
-          } catch (delErr) {
-            console.warn("ลบรายการมอบหมาย พขร. เดิมไม่สำเร็จ:", delErr);
-          }
-        }
+        if (old.delivery_id) await deliveryService.delDelivery(old.delivery_id);
+      }
+
+      // 2) การรับสินค้ารอบก่อน (มีเมื่อเคยถึง Shipping แล้วถอยสถานะกลับมา) ย้ายเป็นประวัติ (สถานะ 0)
+      //    ไม่ลบทิ้ง เพื่อเก็บรูปที่ พขร. ถ่ายตอนรับสินค้าไว้ — แอป พขร. จะได้เห็นงานที่มอบหมายใหม่
+      for (const pickup of oldPickups) {
+        await deliveryService.updataDelivery({
+          delivery_id: pickup.delivery_id,
+          claim_id: pickup.claim_id,
+          driver_id: pickup.driver_id,
+          delivery_status: DELIVERY_STATUS.PICKUP_HISTORY,
+        });
       }
 
       const resDelivery = await deliveryService.createDelivery({
@@ -650,6 +662,19 @@ const StaffClaimUpdate = () => {
       const realClaimId = data.claim_id;
       const statusId = String(getStatusId(targetStatus));
 
+      // ถอยกลับไปก่อนส่งสินค้า (ทุกปลายทางยกเว้น Shipping) = ยกเลิกงาน พขร. ที่มอบหมายไว้
+      // ไม่งั้น พขร. ยังเห็นงานในแอปและกดรับสินค้าได้ ทำให้สถานะกระโดดไป Shipping
+      // ยกเลิกก่อนเปลี่ยนสถานะ: ถ้ายกเลิกไม่สำเร็จจะหยุด สถานะยังไม่ถูกเปลี่ยน
+      let cancelledAssignments = 0;
+      if (targetStatus !== "Shipping") {
+        const latestDeliveries = (await deliveryService.getDelivery())?.data || [];
+        const pending = getDriverAssignments(latestDeliveries, realClaimId);
+        for (const assignment of pending) {
+          if (assignment.delivery_id) await deliveryService.delDelivery(assignment.delivery_id);
+        }
+        cancelledAssignments = pending.length;
+      }
+
       await claimService.updateClaimDate({
         claim_id: realClaimId,
         status: targetStatus,
@@ -659,12 +684,15 @@ const StaffClaimUpdate = () => {
       await claimService.createClaimStatusLogs({
         claim_id: String(realClaimId),
         status: statusId,
-        remark: `ถอยสถานะย้อนกลับเป็น ${targetStatus}`,
+        remark: `ถอยสถานะย้อนกลับเป็น ${targetStatus}${cancelledAssignments > 0 ? " (ยกเลิกงาน พขร. ที่มอบหมายไว้)" : ""}`,
         update_by: String(currentUserId),
         user_id: String(currentUserId),
       });
 
       message.success(`ถอยสถานะกลับเป็น "${targetStatus}" เรียบร้อยแล้ว`);
+      if (cancelledAssignments > 0) {
+        message.info("ยกเลิกงาน พขร. ที่มอบหมายไว้แล้ว — มอบหมาย พขร. ใหม่เมื่อพร้อมส่งสินค้า");
+      }
       await fetchClaimDetail(true);
     } catch (error) {
       message.error(error.message || "เกิดข้อผิดพลาดในการถอยสถานะ");

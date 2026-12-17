@@ -68,6 +68,19 @@ export const isRejectedFlow = (statusName, logs = []) => {
   return false;
 };
 
+// Delivery.delivery_status
+//   8 = มอบหมายงาน พขร.   9 = พขร. รับสินค้าไปส่งคืนแล้ว   10 = ส่งสำเร็จ
+//   0 = ประวัติการรับสินค้ารอบก่อนถอยสถานะ (ย้ายจาก 9 ตอนมอบหมาย พขร. ใหม่)
+//       แอป พขร. ซ่อนงานถ้าเคลมมีแถวสถานะ 9 — ถ้าไม่ย้ายออก พขร. คนใหม่จะไม่เห็นงาน
+export const DELIVERY_STATUS = { ASSIGNED: "8", PICKED_UP: "9", PICKUP_HISTORY: "0" };
+
+const rowsOfClaim = (deliveries = [], claimId, status) =>
+  (Array.isArray(deliveries) ? deliveries : []).filter(
+    (d) => String(d.claim_id) === String(claimId) && String(d.delivery_status) === String(status)
+  );
+
+export const getPickupRows = (deliveries = [], claimId) => rowsOfClaim(deliveries, claimId, DELIVERY_STATUS.PICKED_UP);
+
 export const getDriverAssignments = (deliveries = [], claimId) =>
   (Array.isArray(deliveries) ? deliveries : [])
     .filter((d) => String(d.claim_id) === String(claimId) && String(d.delivery_status) === "8")

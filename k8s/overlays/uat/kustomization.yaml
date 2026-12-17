@@ -20,7 +20,7 @@ configMapGenerator:
   name: bev-claim-backend-config
 
 # UAT: ย่นเวลา auto-confirm ลายเซ็นลูกค้าเหลือ 5 นาที เพื่อให้ทดสอบได้เร็ว
-# (image เดียวกันกับ PROD — PROD ไม่ได้ตั้งค่านี้ จึงใช้ 24 ชม. / 72 ชม. ตามที่ build ไว้)
+# (image เดียวกันกับ PROD — PROD ตั้งไว้ 24 ชม. / 72 ชม. ใน k8s/overlays/prod/kustomization.yaml)
 # ค่าเป็นวินาที — แก้ตรงนี้แล้ว Argo CD sync จะ restart pod web ให้เอง ไม่ต้อง build ใหม่
 patches:
 - target:

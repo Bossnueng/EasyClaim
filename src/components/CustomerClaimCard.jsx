@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Popconfirm, Tag } from "antd";
 import { useNavigate } from "react-router-dom";
-import { RightOutlined, CodeSandboxOutlined, DeleteOutlined } from "@ant-design/icons";
+import { RightOutlined, CodeSandboxOutlined, DeleteOutlined, ExclamationCircleFilled } from "@ant-design/icons";
 import dayjs from "dayjs";
 import ClaimStatusTag from "./ClaimStatusTag";
 import { getStatusName } from "../constants/claimStatus";
@@ -18,7 +18,8 @@ const NON_DELETABLE_STATUSES = [
   "APPROVED"
 ];
 
-const CustomerClaimCard = ({ claim, onDelete, hideDeleteWhenDisabled = true, layout = "horizontal", itemsMap: externalItemsMap }) => {
+// awaitingConfirm: "submit" | "receive" | null — เคลมนี้รอ agent กดยืนยันการส่ง/รับสินค้า (จาก getAwaitingConfirm)
+const CustomerClaimCard = ({ claim, onDelete, hideDeleteWhenDisabled = true, layout = "horizontal", itemsMap: externalItemsMap, awaitingConfirm = null }) => {
   const navigate = useNavigate();
   const [internalItemsMap, setInternalItemsMap] = useState({});
 
@@ -129,7 +130,23 @@ const CustomerClaimCard = ({ claim, onDelete, hideDeleteWhenDisabled = true, lay
 
   const overdueHighlightClass = isOverdue7Days 
     ? "border border-red-300 bg-white shadow-[0_0_12px_rgba(239,68,68,0.22)]" 
-    : "border border-gray-200 bg-white hover:border-emerald-500 hover:shadow-md";
+    : awaitingConfirm
+      ? "border border-amber-300 bg-white shadow-[0_0_12px_rgba(245,158,11,0.18)] hover:border-amber-400"
+      : "border border-gray-200 bg-white hover:border-emerald-500 hover:shadow-md";
+
+  // แทนป้ายสถานะ เมื่อรอ agent กดยืนยัน — บอกทั้งสถานะและสิ่งที่ต้องทำ
+  const statusBadge = awaitingConfirm ? (
+    <Tag
+      icon={<ExclamationCircleFilled />}
+      color="warning"
+      style={{ margin: 0, fontWeight: 600, whiteSpace: "normal", height: "auto" }}
+      title="กดเข้าไปที่รายการเพื่อยืนยัน"
+    >
+      {getStatusName(rawStatus)} · {awaitingConfirm === "receive" ? "รอยืนยันรับสินค้า" : "รอยืนยันการส่ง"}
+    </Tag>
+  ) : (
+    <ClaimStatusTag status={rawStatus} role="customer" />
+  );
 
   const rawDate = claim?.created_at || claim?.created_at_formatted || claim?.createdDate;
   
@@ -187,9 +204,9 @@ const CustomerClaimCard = ({ claim, onDelete, hideDeleteWhenDisabled = true, lay
       <div
         onClick={() => navigate(`/customer/detail-claim/${claim_id || claim_no}`)}
         style={{ boxSizing: "border-box", padding: "16px 20px" }}
-        className={`rounded-2xl transition-all cursor-pointer flex justify-between items-start gap-4 w-full relative ${overdueHighlightClass}`}
+        className={`rounded-2xl transition-all cursor-pointer flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2 sm:gap-4 w-full relative ${overdueHighlightClass}`}
       >
-        <div className="flex flex-col gap-1.5 min-w-0 flex-1">
+        <div className="flex flex-col gap-1.5 min-w-0 flex-1 w-full">
           <div className="flex items-center flex-wrap gap-2">
             <h4 className="font-bold text-xs sm:text-sm text-slate-800 m-0 break-words leading-snug font-mono">
               Claim ID: {claim_no}
@@ -234,12 +251,13 @@ const CustomerClaimCard = ({ claim, onDelete, hideDeleteWhenDisabled = true, lay
           </div>
         </div>
 
-        <div className="flex flex-col items-end justify-between self-stretch gap-2 shrink-0">
-          <div className="flex items-center gap-1">
-            <ClaimStatusTag status={rawStatus} role="customer" />
+        {/* จอเล็ก: ป้ายสถานะ + วันที่ อยู่แถวบนสุดเต็มความกว้าง (เนื้อหาไม่ถูกบีบ) / จอ sm ขึ้นไป: คอลัมน์ขวาเหมือนเดิม */}
+        <div className="flex flex-row sm:flex-col items-center sm:items-end justify-between sm:self-stretch gap-2 w-full sm:w-auto sm:shrink-0 order-first sm:order-none">
+          <div className="flex items-center gap-1 min-w-0">
+            {statusBadge}
             {renderDeleteButton()}
           </div>
-          <span className="text-[10px] sm:text-xs text-gray-400 font-mono">{formattedDate}</span>
+          <span className="text-[10px] sm:text-xs text-gray-400 font-mono shrink-0">{formattedDate}</span>
         </div>
       </div>
     );
@@ -274,7 +292,7 @@ const CustomerClaimCard = ({ claim, onDelete, hideDeleteWhenDisabled = true, lay
               ค้างเกิน 7 วัน
             </Tag>
           )}
-          <ClaimStatusTag status={rawStatus} role="customer" />
+          {statusBadge}
           {renderDeleteButton()}
         </div>
       </div>

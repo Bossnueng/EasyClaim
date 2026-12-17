@@ -19,6 +19,28 @@ configMapGenerator:
   - DB_PORT=3306   # MySQL (backend ใช้ mysql2)
   - BASE_URL=https://logisticssandbox.thaibevapp.com/bev-claim
 
+# PROD: เวลา auto-confirm ลายเซ็นลูกค้า (วินาที) — 86400 = 24 ชม. / 259200 = 72 ชม.
+# ค่าเป็นวินาที — แก้ตรงนี้แล้ว Argo CD sync จะ restart pod web ให้เอง ไม่ต้อง build ใหม่
+patches:
+- target:
+    kind: Deployment
+    name: bev-claim-frontend
+  patch: |-
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: bev-claim-frontend
+    spec:
+      template:
+        spec:
+          containers:
+          - name: frontend
+            env:
+            - name: AUTO_CONFIRM_SUBMIT_SECONDS
+              value: "86400"
+            - name: AUTO_CONFIRM_RECEIVE_SECONDS
+              value: "259200"
+
 images:
 - name: bev-claim-backend
   newName: harborregistryii.thaibevapp.com/lrdi/bev-claim-backend

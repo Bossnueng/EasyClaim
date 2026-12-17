@@ -1,5 +1,6 @@
 import dayjs from "dayjs";
 import { getStatusName, STATUS_PRIORITY } from "../constants/claimStatus";
+import { getAwaitingConfirm } from "./claimConfirm";
 
 export const statusNameOf = (claim) =>
   getStatusName(String(claim?.current_status ?? claim?.status_id ?? claim?.status ?? "").trim() || "5");
@@ -45,6 +46,43 @@ export const sortByPriorityThenNewest = (claims = []) =>
   });
 
 export const getLatestClaims = (claims = [], limit = 8) => sortByPriorityThenNewest(claims).slice(0, limit);
+
+// ลำดับความสำคัญฝั่งลูกค้า/agent — อันที่ต้องสนใจมากสุดอยู่บน
+//   0 รอยืนยันการส่ง (ต้องกดเอง มีเวลาจำกัด)
+//   1 รอยืนยันรับสินค้า (ต้องกดเอง)
+//   2 Shipping   สินค้ากำลังมาส่ง เตรียมรับ
+//   3 Rejected   ไม่อนุมัติ ควรรับทราบ
+//   4 Processing → 5 Approved → 6 Pending  (รอฝั่งบริษัทดำเนินการ)
+//   7 Delivered  เสร็จแล้ว
+const CUSTOMER_ATTENTION_RANK = {
+  awaitSubmit: 0,
+  awaitReceive: 1,
+  Shipping: 2,
+  Rejected: 3,
+  Processing: 4,
+  Approved: 5,
+  Pending: 6,
+  Delivered: 7,
+};
+
+export const customerAttentionRank = (claim, logs = []) => {
+  const statusName = statusNameOf(claim);
+  const awaiting = getAwaitingConfirm(statusName, logs);
+  if (awaiting === "submit") return CUSTOMER_ATTENTION_RANK.awaitSubmit;
+  if (awaiting === "receive") return CUSTOMER_ATTENTION_RANK.awaitReceive;
+  return CUSTOMER_ATTENTION_RANK[statusName] ?? 99;
+};
+
+// เรียงตามความสำคัญก่อน แล้วค่อยตามวันที่ (order: "newest" | "oldest")
+export const sortClaimsByAttention = (claims = [], logsMap = {}, order = "newest") =>
+  [...(Array.isArray(claims) ? claims : [])]
+    .map((claim) => ({ claim, rank: customerAttentionRank(claim, logsMap[String(claim?.claim_id)] || []) }))
+    .sort((a, b) => {
+      if (a.rank !== b.rank) return a.rank - b.rank;
+      const diff = claimTime(a.claim) - claimTime(b.claim);
+      return order === "oldest" ? diff : -diff;
+    })
+    .map((x) => x.claim);
 
 export const matchesClaimSearch = (claim, searchTerm, itemsMap = {}) => {
   const q = String(searchTerm || "").trim().toLowerCase();

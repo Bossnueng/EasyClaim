@@ -722,18 +722,18 @@ const StaffClaimList = () => {
           <div className="flex flex-wrap justify-between items-center gap-2 px-1 pt-1">
             <button
               onClick={() => setIsAdvancedOpen(!isAdvancedOpen)}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 hover:text-blue-600 transition-colors cursor-pointer border-none bg-transparent p-0 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 text-xs font-medium !text-emerald-600 hover:!text-emerald-700 transition-colors cursor-pointer border-none bg-transparent p-0 whitespace-nowrap shrink-0"
             >
               <span>ตัวกรองเพิ่มเติม</span>
               {activeAdvancedFilterCount > 0 && (
-                <span className="text-xs font-semibold text-blue-600">
+                <span className="text-xs font-semibold text-emerald-600">
                   ({activeAdvancedFilterCount})
                 </span>
               )}
               {isAdvancedOpen ? (
-                <UpOutlined className="text-[10px] text-slate-500 ml-0.5" />
+                <UpOutlined className="text-[10px] ml-0.5" />
               ) : (
-                <DownOutlined className="text-[10px] text-slate-500 ml-0.5" />
+                <DownOutlined className="text-[10px] ml-0.5" />
               )}
             </button>
 

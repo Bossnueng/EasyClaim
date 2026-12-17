@@ -4,13 +4,15 @@ import { useNavigate } from "react-router-dom";
 import { Button, Empty, message, Spin } from "antd";
 import { RightOutlined, ClockCircleOutlined, WarningOutlined, CheckCircleOutlined, FileAddOutlined } from "@ant-design/icons";
 import CustomerClaimCard from "../../components/CustomerClaimCard";
+import { getAwaitingConfirm } from "../../utils/claimConfirm";
+import { getStatusName } from "../../constants/claimStatus";
 import loginService from "../../services/loginService";
 import claimService from "../../services/claimService";
 import itemService from "../../services/itemService";
 import agentService from "../../services/agentService";
 import { useClaimRealtime, isStatusChangeEvent } from "../../hooks/useClaimRealtime";
 import { filterClaimsForUser } from "../../utils/claimAccess";
-import { getDashboardSummary, getLatestClaims, enrichClaimsWithItems } from "../../utils/claimDashboard";
+import { getDashboardSummary, enrichClaimsWithItems, sortClaimsByAttention } from "../../utils/claimDashboard";
 
 const POLL_INTERVAL_MS = 15000;
 
@@ -20,6 +22,8 @@ const CustomerHome = () => {
   const [loading, setLoading] = useState(false);
   const [itemsMap, setItemsMap] = useState({});
   const [allClaims, setAllClaims] = useState([]);
+  // log สถานะแยกตามเคลม — ใช้ดูว่าเคลมไหนรอ agent กดยืนยันการส่ง/รับสินค้า
+  const [claimLogsMap, setClaimLogsMap] = useState({});
 
   const user = loginService.getCurrentUser();
   const currentUserId = user?.user_id || user?.id;
@@ -44,11 +48,22 @@ const CustomerHome = () => {
 
     if (showLoading) setLoading(true);
     try {
-      const [resClaim, resItems, resAgents] = await Promise.all([
+      const [resClaim, resItems, resAgents, resLogs] = await Promise.all([
         claimService.getClaim().catch(() => ({ data: [] })),
         itemService.getItems().catch(() => ({ data: [] })),
         agentService.getAgent().catch(() => []),
+        claimService.getClaimStatusLogs().catch(() => []),
       ]);
+
+      const logsData = resLogs?.data || resLogs || [];
+      const logsMap = {};
+      if (Array.isArray(logsData)) {
+        logsData.forEach((log) => {
+          const cId = String(log.claim_id || "");
+          if (cId) (logsMap[cId] ||= []).push(log);
+        });
+      }
+      setClaimLogsMap(logsMap);
 
       if (resItems?.data) {
         const map = {};
@@ -71,7 +86,8 @@ const CustomerHome = () => {
       );
 
       setAllClaims(claimsWithItems);
-      setLatestClaims(getLatestClaims(claimsWithItems, 8));
+      // 8 รายการที่ต้องสนใจที่สุด: เรียงตามความสำคัญ (รอยืนยัน → Shipping → ... → Delivered) แล้วค่อยใหม่สุด
+      setLatestClaims(sortClaimsByAttention(claimsWithItems, logsMap, "newest").slice(0, 8));
     } catch (error) {
       message.error("ไม่สามารถดึงข้อมูลได้: " + (error.message || "เกิดข้อผิดพลาด"));
     } finally {
@@ -241,6 +257,10 @@ const CustomerHome = () => {
                     hideDeleteWhenDisabled={true}
                     layout="horizontal"
                     itemsMap={itemsMap}
+                    awaitingConfirm={getAwaitingConfirm(
+                      getStatusName(claim.current_status || claim.status),
+                      claimLogsMap[String(claim.claim_id)] || []
+                    )}
                   />
                 );
               })}

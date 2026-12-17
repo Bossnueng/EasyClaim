@@ -39,6 +39,15 @@ export const readConfirm = (logs = [], kind, usersMap = {}) => {
   };
 };
 
+// เคลมนี้รอลูกค้า/agent กดยืนยันอยู่หรือไม่ — เงื่อนไขเดียวกับปุ่มยืนยันในหน้ารายละเอียดลูกค้า
+//   ยังไม่มี log ยืนยันการส่ง (ทุกสถานะ)        → "submit"
+//   Delivered + ยังไม่มี log ยืนยันรับสินค้า → "receive"
+export const getAwaitingConfirm = (statusName, logs = []) => {
+  if (!findConfirmLog(logs, CONFIRM_KIND.SUBMIT)) return CONFIRM_KIND.SUBMIT;
+  if (statusName === "Delivered" && !findConfirmLog(logs, CONFIRM_KIND.RECEIVE)) return CONFIRM_KIND.RECEIVE;
+  return null;
+};
+
 export const getConfirmStartAt = (kind, claim, logs = [], deliveries = []) => {
   // created_at มีเวลาจริงที่สร้างเคลม (สถานะเป็น Pending ทันทีตอนสร้าง)
   // claim_date เป็นชนิด DATE (เที่ยงคืน) ใช้เป็นค่าสำรองเท่านั้น — ถ้าใช้ก่อน เวลาจะถูกนับตั้งแต่ 00:00

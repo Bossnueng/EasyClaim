@@ -64,3 +64,6 @@ K8S.md
 
 # สคริปต์ฐานข้อมูล (schema / migration / ข้อมูล) — เก็บไว้ในเครื่อง ไม่ขึ้น git
 backend/database/
+
+# ไฟล์ SQL ทุกที่ (dump อาจมีข้อมูลจริง เช่น username / password hash)
+*.sql

@@ -149,15 +149,20 @@ exports.createDelivery = async (req, res) => {
                 SELECT LAST_INSERT_ID() AS delivery_id;
             `);
 
-        const sqlupdataClaim = `
+        // มอบหมาย พขร. (8) ไม่เปลี่ยนสถานะเคลม — เคลมอยู่ใน Processing / Rejected อยู่แล้ว
+        // (เดิมตั้งเป็น Processing เสมอ ทำให้เคลมที่ไม่อนุมัติกลายเป็น Processing ชั่วขณะ)
+        // และไม่ตั้งสถานะเมื่อเป็นค่าที่ไม่รู้จัก (เดิมจะกลายเป็นค่าว่าง)
+        if (statusClaim && String(delivery_status) !== "8") {
+            const sqlupdataClaim = `
       UPDATE claims
       SET current_status=@status
       WHERE claim_id = @claim_id
     `;
-        const Claimresult = await pool.request()
-            .input('claim_id', sql.Int, Number(claim_id))
-            .input('status', sql.NVarChar(50), statusClaim)
-            .query(sqlupdataClaim);
+            await pool.request()
+                .input('claim_id', sql.Int, Number(claim_id))
+                .input('status', sql.NVarChar(50), statusClaim)
+                .query(sqlupdataClaim);
+        }
 
         res.json({
             status: true,

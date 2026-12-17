@@ -19,10 +19,8 @@ configMapGenerator:
   - DB_PORT=3306   # MySQL (backend ใช้ mysql2)
   - BASE_URL=https://logisticssandbox.thaibevapp.com/bev-claim
 
-# เวลา auto-confirm ลายเซ็นลูกค้า (วินาที) — ค่ามาจาก Vault: lrdi-kv/bev-claim/prod
-#   AUTO_CONFIRM_SUBMIT_SECONDS / AUTO_CONFIRM_RECEIVE_SECONDS (ดึงผ่าน external-secret.yaml)
-# ไม่มีค่าใน Vault → หน้าเว็บใช้ค่าตอน build (24 ชม. / 72 ชม.)
-# แก้ค่าใน Vault แล้ว: Argo CD Refresh ExternalSecret → Restart deploy bev-claim-frontend (ค่าอ่านตอน pod เริ่ม)
+# PROD: เวลา auto-confirm ลายเซ็นลูกค้า (วินาที) — 86400 = 24 ชม. / 259200 = 72 ชม.
+# ค่าเป็นวินาที — แก้ตรงนี้แล้ว Argo CD sync จะ restart pod web ให้เอง ไม่ต้อง build ใหม่
 patches:
 - target:
     kind: Deployment
@@ -39,17 +37,9 @@ patches:
           - name: frontend
             env:
             - name: AUTO_CONFIRM_SUBMIT_SECONDS
-              valueFrom:
-                secretKeyRef:
-                  name: bev-claim-backend-env
-                  key: AUTO_CONFIRM_SUBMIT_SECONDS
-                  optional: true
+              value: "86400"
             - name: AUTO_CONFIRM_RECEIVE_SECONDS
-              valueFrom:
-                secretKeyRef:
-                  name: bev-claim-backend-env
-                  key: AUTO_CONFIRM_RECEIVE_SECONDS
-                  optional: true
+              value: "259200"
 
 images:
 - name: bev-claim-backend

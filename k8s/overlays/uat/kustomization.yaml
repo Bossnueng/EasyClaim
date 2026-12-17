@@ -9,7 +9,6 @@ resources:
 - ../../base
 - ingress.yaml
 - external-secret.yaml
-- frontend-config-external-secret.yaml   # เวลา auto-confirm จาก Vault
 
 # ค่าที่ไม่ลับ — ค่าลับ (DB_SERVER, DB_USER, DB_PASSWORD, DB_DATABASE, JWT_SECRET) มาจาก Vault ผ่าน external-secret.yaml
 # ห้ามใส่ key ซ้ำกับใน Vault ที่นี่ เพราะ configMapRef อยู่หลัง secretRef ใน backend.yaml จึงทับค่าจาก Vault
@@ -19,6 +18,38 @@ configMapGenerator:
   - DB_PORT=3306   # MySQL (backend ใช้ mysql2)
   - BASE_URL=https://logisticssandbox-uat.thaibevapp.com/bev-claim
   name: bev-claim-backend-config
+
+# เวลา auto-confirm ลายเซ็นลูกค้า (วินาที) — ค่ามาจาก Vault: lrdi-kv/bev-claim/uat
+#   AUTO_CONFIRM_SUBMIT_SECONDS / AUTO_CONFIRM_RECEIVE_SECONDS (ดึงผ่าน external-secret.yaml)
+# ไม่มีค่าใน Vault → หน้าเว็บใช้ค่าตอน build (24 ชม. / 72 ชม.)
+# แก้ค่าใน Vault แล้ว: Argo CD Refresh ExternalSecret → Restart deploy bev-claim-frontend (ค่าอ่านตอน pod เริ่ม)
+patches:
+- target:
+    kind: Deployment
+    name: bev-claim-frontend
+  patch: |-
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: bev-claim-frontend
+    spec:
+      template:
+        spec:
+          containers:
+          - name: frontend
+            env:
+            - name: AUTO_CONFIRM_SUBMIT_SECONDS
+              valueFrom:
+                secretKeyRef:
+                  name: bev-claim-backend-env
+                  key: AUTO_CONFIRM_SUBMIT_SECONDS
+                  optional: true
+            - name: AUTO_CONFIRM_RECEIVE_SECONDS
+              valueFrom:
+                secretKeyRef:
+                  name: bev-claim-backend-env
+                  key: AUTO_CONFIRM_RECEIVE_SECONDS
+                  optional: true
 
 images:
 - name: bev-claim-backend
